@@ -262,7 +262,7 @@ def evaluate(g: GM, t: Team, incumbent_bonus: bool = True) -> FitResult:
         res.cons.extend(cons)
         total += WEIGHTS[key] * s
     score = 50 + 50 * total
-    if incumbent_bonus and g.team == t.abbr:
+    if incumbent_bonus and g.runs(t.abbr):
         score += INCUMBENT_BONUS
         res.pros.append(f"Institutional knowledge: has run the club since {g.since}.")
     res.score = max(0.0, min(100.0, score))

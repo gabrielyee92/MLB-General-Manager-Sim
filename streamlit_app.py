@@ -11,15 +11,33 @@ import pandas as pd
 import streamlit as st
 
 from mlb_gm_sim.fit import WEIGHTS, evaluate, optimal_assignment, rank_gms_for, rank_teams_for
-from mlb_gm_sim.gms import GM_BY_TEAM, GMS
-from mlb_gm_sim.models import GM_ATTRS, PLAYSTYLE_ATTRS, FitResult
+from mlb_gm_sim.gms import ALL_GMS, FORMER_GMS, GM_BY_TEAM, GMS
+from mlb_gm_sim.models import GM, GM_ATTRS, PLAYSTYLE_ATTRS, FitResult
 from mlb_gm_sim.simulate import League, monte_carlo
 from mlb_gm_sim.teams import TEAM_BY_ABBR, TEAMS
 
 st.set_page_config(page_title="MLB GM Simulation", page_icon="⚾", layout="wide")
 
-GM_BY_NAME = {g.name: g for g in GMS}
-GM_NAMES = sorted(GM_BY_NAME, key=lambda n: n.split()[-1])
+GM_BY_NAME = {g.name: g for g in ALL_GMS}
+_by_last = lambda n: n.split()[-1]  # noqa: E731
+GM_NAMES = sorted((g.name for g in GMS), key=_by_last)                # current GMs only
+ALL_GM_NAMES = GM_NAMES + sorted((g.name for g in FORMER_GMS), key=_by_last)
+
+
+def gm_label(name: str) -> str:
+    g = GM_BY_NAME[name]
+    if g.is_former:
+        return f"{name} (former, ex-{g.team})"
+    if g.status == "interim":
+        return f"{name} (interim, {g.team})"
+    return f"{name} ({g.team})"
+
+
+def status_line(g: GM) -> str:
+    if g.is_former:
+        return f"**Former {g.title}, {TEAM_BY_ABBR[g.team].name}** ({g.since}-2026)"
+    tag = "Interim " if g.status == "interim" else ""
+    return f"**{tag}{g.title}, {TEAM_BY_ABBR[g.team].name}** · since {g.since}"
 TEAM_LABELS = {f"{t.name} ({t.abbr})": t.abbr for t in sorted(TEAMS, key=lambda t: t.name)}
 COMPONENT_LABELS = {
     "window": "Competitive window", "resources": "Budget & spending", "needs": "Team needs",
@@ -34,7 +52,7 @@ COMPONENT_LABELS = {
 @st.cache_data
 def fit_matrix_df() -> pd.DataFrame:
     rows = [{"GM": g.name, "Team": t.abbr, "Fit": round(evaluate(g, t).score, 1),
-             "Current": g.team == t.abbr} for g in GMS for t in TEAMS]
+             "Current": g.runs(t.abbr)} for g in GMS for t in TEAMS]
     return pd.DataFrame(rows)
 
 
@@ -66,7 +84,9 @@ def ratings_chart(values: dict[str, int], labels: dict[str, str], color: str = "
 
 
 def show_fit(res: FitResult, components: bool = False) -> None:
-    current = " · current GM" if res.gm.team == res.team.abbr else ""
+    current = (" · current GM" if res.gm.runs(res.team.abbr)
+               else " · former GM here" if res.gm.is_former and res.gm.team == res.team.abbr
+               else "")
     c1, c2 = st.columns([1, 3])
     c1.metric("Fit score", f"{res.score:.1f}", help="0-100 weighted fit")
     c1.markdown(f"**Grade: {res.grade}**{current}")
@@ -98,9 +118,10 @@ def show_fit(res: FitResult, components: bool = False) -> None:
 
 def fit_table(results: list[FitResult], key: str, current_col: str) -> None:
     df = pd.DataFrame([{
-        "Rank": i, key: (r.team.name if key == "Team" else r.gm.name),
+        "Rank": i, key: (r.team.name if key == "Team" else gm_label(r.gm.name)),
         "Fit": round(r.score, 1), "Grade": r.grade,
-        current_col: "⭐" if r.gm.team == r.team.abbr else "",
+        current_col: ("⭐" if r.gm.runs(r.team.abbr)
+                      else "former" if r.gm.is_former and r.gm.team == r.team.abbr else ""),
     } for i, r in enumerate(results, 1)])
     st.dataframe(df, hide_index=True, width="stretch", height=420,
                  column_config={"Fit": st.column_config.ProgressColumn(
@@ -141,17 +162,26 @@ def page_home() -> None:
                  hide_index=True, width="stretch", height=600,
                  column_config={"Fit with own team": st.column_config.ProgressColumn(
                      min_value=0, max_value=100, format="%.1f")})
-    st.caption("Front offices reflect the start of the 2026 season. All ratings are "
-               "subjective estimates from public track records.")
+    st.subheader("Front-office changes during 2026")
+    st.markdown("These executives left their clubs during 2026. They're still in the app "
+                "as candidates, so you can see where they'd fit next.")
+    st.dataframe(pd.DataFrame([{
+        "Team": TEAM_BY_ABBR[g.team].name, "Former GM": g.name, "What happened": g.status_note,
+        "Now running the club": gm_label(GM_BY_TEAM[g.team].name)} for g in FORMER_GMS]),
+        hide_index=True, width="stretch")
+    st.caption("Front offices verified against MLB.com and major outlets in November 2026. "
+               "All ratings are subjective estimates from public track records.")
 
 
 def page_gm() -> None:
     st.title("GM Profiles")
-    name = st.selectbox("Choose a GM", GM_NAMES, index=GM_NAMES.index("Andrew Friedman"))
+    name = st.selectbox("Choose a GM (former GMs are listed last)", ALL_GM_NAMES,
+                        index=ALL_GM_NAMES.index("Andrew Friedman"), format_func=gm_label)
     g = GM_BY_NAME[name]
-    t = TEAM_BY_ABBR[g.team]
     st.header(g.name)
-    st.markdown(f"**{g.title}, {t.name}** · since {g.since} · Archetype: **{g.archetype}**")
+    st.markdown(f"{status_line(g)} · Archetype: **{g.archetype}**")
+    if g.status_note:
+        (st.warning if g.is_former else st.info)(g.status_note)
 
     left, right = st.columns([3, 2])
     with left:
@@ -211,13 +241,14 @@ def page_team() -> None:
         ratings_chart(t.playstyle, PLAYSTYLE_ATTRS, color="#2e6b3a")
 
     st.subheader(f"Which GMs fit the {t.name}")
-    ranked = rank_gms_for(t, GMS)
+    ranked = rank_gms_for(t, ALL_GMS)
+    st.caption("Includes the four executives who left their clubs during 2026, marked as former.")
     c1, c2 = st.columns([2, 3])
     with c1:
         fit_table(ranked, "GM", "Current GM")
     with c2:
         pick = st.selectbox("See pros and cons for a GM", [r.gm.name for r in ranked],
-                            key="team_gm_pick")
+                            format_func=gm_label, key="team_gm_pick")
         show_fit(next(r for r in ranked if r.gm.name == pick), components=True)
 
 
@@ -225,7 +256,7 @@ def page_fit() -> None:
     st.title("Fit Lab")
     st.markdown("Pick any GM and any team to see the full breakdown.")
     c1, c2 = st.columns(2)
-    name = c1.selectbox("GM", GM_NAMES)
+    name = c1.selectbox("GM", ALL_GM_NAMES, format_func=gm_label)
     label = c2.selectbox("Team", list(TEAM_LABELS))
     res = evaluate(GM_BY_NAME[name], TEAM_BY_ABBR[TEAM_LABELS[label]])
     st.subheader(f"{res.gm.name} → {res.team.name}")
@@ -431,6 +462,6 @@ with st.sidebar:
     st.markdown("## ⚾ MLB GM Sim")
     page = st.radio("Go to", list(PAGES), label_visibility="collapsed")
     st.divider()
-    st.caption("Ratings are subjective estimates. Front offices as of the 2026 season.")
+    st.caption("Ratings are subjective estimates. Front offices verified November 2026.")
 
 PAGES[page]()

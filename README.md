@@ -54,6 +54,10 @@ Talent is re-centered each year so the league stays zero-sum.
 
 ## Caveats
 
-Front offices reflect the start of the 2026 season and change often. All
+Front offices were verified against MLB.com and major outlets in November
+2026. Four clubs changed leaders during 2026 (Twins, Angels, Astros, Athletics);
+the departed GMs are kept as "former" executives so you can still see where
+they would fit. John Mozeliak is the Angels' interim GM while they search for a
+permanent hire. Front offices change often. All
 ratings are subjective estimates from public track records. Edit `gms.py` and
 `teams.py` to update people or test your own assumptions.

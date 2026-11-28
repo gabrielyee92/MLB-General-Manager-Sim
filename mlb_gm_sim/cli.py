@@ -8,7 +8,7 @@ import sys
 import textwrap
 
 from .fit import evaluate, optimal_assignment, rank_gms_for, rank_teams_for
-from .gms import GM_BY_TEAM, GMS
+from .gms import ALL_GMS, FORMER_GMS, GM_BY_TEAM, GMS
 from .models import GM, GM_ATTRS, PLAYSTYLE_ATTRS, FitResult, Team
 from .simulate import League, monte_carlo
 from .teams import TEAM_BY_ABBR, TEAMS
@@ -23,7 +23,7 @@ def find_gm(query: str) -> GM:
     q = query.lower().strip()
     if q.upper() in GM_BY_TEAM:
         return GM_BY_TEAM[q.upper()]
-    hits = [g for g in GMS if q in g.name.lower()]
+    hits = [g for g in ALL_GMS if q in g.name.lower()]
     if len(hits) == 1:
         return hits[0]
     if not hits:
@@ -62,7 +62,8 @@ def wrap(text: str, indent: str = "  ") -> str:
 
 
 def print_fit(res: FitResult, detail: bool = True) -> None:
-    current = " (current GM)" if res.gm.team == res.team.abbr else ""
+    current = (" (current GM)" if res.gm.runs(res.team.abbr)
+               else " (former GM)" if res.gm.is_former and res.gm.team == res.team.abbr else "")
     print(f"\n{res.gm.name} -> {res.team.name}{current}")
     print(f"  Fit score: {res.score:5.1f}/100  [{bar(res.score, 100, 20)}]  Grade {res.grade}")
     if detail:
@@ -79,7 +80,10 @@ def print_fit(res: FitResult, detail: bool = True) -> None:
 
 
 def print_gm_profile(g: GM) -> None:
-    header(f"{g.name.upper()}  |  {g.title}, {TEAM_BY_ABBR[g.team].name} (since {g.since})")
+    prefix = "FORMER " if g.is_former else "INTERIM " if g.status == "interim" else ""
+    header(f"{g.name.upper()}  |  {prefix}{g.title}, {TEAM_BY_ABBR[g.team].name} (since {g.since})")
+    if g.status_note:
+        print(wrap(f"Status: {g.status_note}"))
     print(f"  Archetype: {g.archetype}")
     print(wrap(f"Background: {g.background}"))
     print()
@@ -119,7 +123,12 @@ def cmd_gms(_args) -> None:
     print("  " + "-" * (W - 4))
     for g in sorted(GMS, key=lambda g: g.name.split()[-1]):
         fit = evaluate(g, TEAM_BY_ABBR[g.team]).score
-        print(f"  {g.name:<20} {g.team:<5} {g.since:<6} {g.archetype:<24} {fit:6.1f}")
+        tag = " (interim)" if g.status == "interim" else ""
+        print(f"  {g.name:<20} {g.team:<5} {g.since:<6} {g.archetype:<24} {fit:6.1f}{tag}")
+    print()
+    print("  Former GMs (left their club during 2026; still scored as candidates):")
+    for g in FORMER_GMS:
+        print(wrap(f"{g.name} (ex-{g.team}, {g.archetype}): {g.status_note}"))
 
 
 def cmd_teams(_args) -> None:
@@ -139,7 +148,8 @@ def cmd_gm(args) -> None:
     print(f"  WHERE {g.name.upper()} FITS ACROSS MLB")
     print("-" * W)
     for i, r in enumerate(ranked, 1):
-        mark = "  <- current team" if r.team.abbr == g.team else ""
+        mark = ("  <- current team" if g.runs(r.team.abbr)
+                else "  <- former team" if g.team == r.team.abbr else "")
         print(f"  {i:>2}. {r.team.name:<24} {r.score:5.1f}  {r.grade:<3} {bar(r.score, 100, 20)}{mark}")
     print("\n  BEST FITS")
     for r in ranked[: args.top]:
@@ -152,18 +162,20 @@ def cmd_gm(args) -> None:
 def cmd_team(args) -> None:
     t = find_team(args.team)
     print_team_profile(t)
-    ranked = rank_gms_for(t, GMS)
+    ranked = rank_gms_for(t, ALL_GMS)
     print("\n" + "-" * W)
     print(f"  WHICH GMs FIT THE {t.name.upper()}")
     print("-" * W)
     for i, r in enumerate(ranked, 1):
-        mark = "  <- current GM" if r.gm.team == t.abbr else ""
-        print(f"  {i:>2}. {r.gm.name:<20} ({r.gm.team}) {r.score:5.1f}  {r.grade:<3} "
+        mark = ("  <- current GM" if r.gm.runs(t.abbr)
+                else "  <- former GM here" if r.gm.team == t.abbr else "")
+        who = f"ex-{r.gm.team}" if r.gm.is_former else r.gm.team
+        print(f"  {i:>2}. {r.gm.name:<20} ({who:<6}) {r.score:5.1f}  {r.grade:<3} "
               f"{bar(r.score, 100, 15)}{mark}")
     print("\n  TOP CANDIDATES")
     for r in ranked[: args.top]:
         print_fit(r, detail=False)
-    current = next(r for r in ranked if r.gm.team == t.abbr)
+    current = next(r for r in ranked if r.gm.runs(t.abbr))
     if current not in ranked[: args.top]:
         print("\n  CURRENT GM")
         print_fit(current, detail=False)

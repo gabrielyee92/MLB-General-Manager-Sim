@@ -62,7 +62,8 @@ TEAMS: list[Team] = [
          P(6, 5, 4, 5, 6, 4), ["efficiency", "player_dev", "patience"],
          "Pitching-development club whose stars are often hurt; ownership has "
          "slashed payroll and the 2025 deadline sell-off reset the roster.",
-         "Ownership publicly explored a sale of the franchise."),
+         "Derek Falvey left in Jan. 2026; GM Jeremy Zoll now runs baseball ops. "
+         "Ownership explored a sale of the franchise."),
     Team("KC", "Kansas City Royals", "AL", "Central", "mid", 5, 7, 6, 4, 5, "bubble",
          P(4, 7, 7, 8, 8, 5), ["analytics", "scouting", "player_dev"],
          "Bobby Witt Jr. plus a deep, durable rotation and strong defense, but "
@@ -84,7 +85,8 @@ TEAMS: list[Team] = [
          P(6, 6, 5, 6, 6, 7), ["scouting", "player_dev", "international"],
          "Aging dynasty core (Altuve, Alvarez) with a thin farm after years of "
          "deadline deals and lost draft picks.",
-         "Missed the 2025 postseason after eight straight ALCS trips."),
+         "Fired GM Dana Brown in Aug. 2026 and hired Randy Flores; owner Jim Crane "
+         "is closely involved in baseball decisions."),
     Team("TEX", "Texas Rangers", "AL", "West", "mid", 7, 6, 6, 4, 6, "bubble",
          P(6, 4, 5, 7, 8, 5), ["player_dev", "efficiency", "scouting"],
          "Expensive veteran core (Seager, Semien, deGrom, Eovaldi) with an "
@@ -99,12 +101,14 @@ TEAMS: list[Team] = [
          P(6, 4, 5, 5, 3, 3), ["analytics", "player_dev", "pitching_dev", "scouting"],
          "Star-dependent roster with a bottom-tier farm, weak pitching "
          "development, and an owner who resists full rebuilds.",
-         "Longest active playoff drought in MLB (last appearance 2014)."),
+         "Fired GM Perry Minasian in June 2026; first 100-loss season in franchise "
+         "history; sale to Stan Kroenke pending and a permanent GM search underway."),
     Team("ATH", "Athletics", "AL", "West", "small", 2, 3, 5, 7, 7, "retool",
          P(8, 5, 5, 5, 3, 5), ["pitching_dev", "efficiency", "patience"],
          "Young slugging core (Kurtz, Rooker, Wilson) in a temporary "
          "Sacramento home; pitching is the missing piece.",
-         "Moving to Las Vegas; playing in a minor-league park until then."),
+         "Parted ways with David Forst in Aug. 2026; new leadership (Taylor Smith, "
+         "Cam Castro) for the move to Las Vegas after 2027."),
 
     # ------------------------------ NL EAST ------------------------------
     Team("ATL", "Atlanta Braves", "NL", "East", "large", 8, 7, 7, 4, 9, "contend",

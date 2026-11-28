@@ -38,15 +38,25 @@ WINDOWS = ("contend", "bubble", "retool", "rebuild")
 class GM:
     name: str
     title: str
-    team: str                 # abbreviation of the team they currently run
+    team: str                 # team they run (or last ran, if former)
     since: int                # year they took over that team
     background: str
     style: str                # one-paragraph description of how they run a team
     signature_moves: list[str]
     ratings: dict[str, int]
+    status: str = "current"   # "current", "interim" or "former"
+    status_note: str = ""     # e.g. how / when they left, or interim details
 
     def r(self, attr: str) -> int:
         return self.ratings[attr]
+
+    @property
+    def is_former(self) -> bool:
+        return self.status == "former"
+
+    def runs(self, abbr: str) -> bool:
+        """True if this GM currently runs the given team."""
+        return not self.is_former and self.team == abbr
 
     @property
     def archetype(self) -> str:

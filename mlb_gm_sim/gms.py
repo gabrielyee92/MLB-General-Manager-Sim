@@ -1,9 +1,12 @@
 """The 30 top baseball-operations decision makers in MLB.
 
 Each club's lead baseball executive is listed (some carry the title
-"President of Baseball Operations" rather than "General Manager"). The data
-reflects front offices heading into the 2026 season. Front offices change
-often, so edit this file if someone has moved on.
+"President of Baseball Operations" rather than "General Manager").
+
+Verified against MLB.com and major outlets in late November 2026. Four clubs
+changed leaders during 2026 (MIN, LAA, HOU, ATH); the executives they replaced
+are kept with status="former" so you can still see where they would fit.
+Front offices change often, so edit this file if someone has moved on.
 
 Ratings (1-10) are subjective, built from public track records: trades,
 free-agent spending, draft and development results, and reputation. They are
@@ -24,7 +27,7 @@ def R(*vals: int) -> dict[str, int]:
     return dict(zip(keys, vals))
 
 
-GMS: list[GM] = [
+ALL_GMS: list[GM] = [
     # ------------------------------ AL EAST ------------------------------
     GM("Brian Cashman", "SVP & General Manager", "NYY", 1998,
        "Longest-tenured GM in baseball; four World Series titles (1998-2000, 2009).",
@@ -77,6 +80,15 @@ GMS: list[GM] = [
        ["Developed Shane Bieber, Tanner Bibee and Emmanuel Clase",
         "Extended Jose Ramirez below market", "Perennial small-payroll contender"],
        R(9, 8, 9, 10, 6, 2, 7, 5, 5, 6, 4, 10)),
+    GM("Jeremy Zoll", "EVP & General Manager (head of baseball ops)", "MIN", 2026,
+       "Twins GM since 2025 after running the farm system; took over baseball operations when Falvey left in Jan. 2026.",
+       "Youngest head of baseball ops when promoted. Development-first and collaborative "
+       "('a team approach'), working under tight Pohlad-family budgets after a "
+       "front-office exodus (Falvey, Thad Levine, Daniel Adler).",
+       ["Took over baseball operations at 35 (Jan. 2026)",
+        "Earned praise from owner Tom Pohlad for his 2026 work",
+        "Rebuilding the front-office staff for 2027"],
+       R(8, 6, 8, 8, 5, 3, 7, 5, 4, 5, 4, 7)),
     GM("Derek Falvey", "President of Baseball & Business Ops", "MIN", 2016,
        "Former Guardians pitching strategist; youngest top executive when hired.",
        "Pitching-development first, analytically driven, working under tight "
@@ -84,7 +96,9 @@ GMS: list[GM] = [
        "season turns.",
        ["Turned Pablo Lopez / Joe Ryan into frontline starters",
         "2025 deadline sell-off", "Ended the Twins' 18-game playoff losing streak"],
-       R(9, 6, 7, 9, 6, 4, 6, 5, 5, 5, 5, 7)),
+       R(9, 6, 7, 9, 6, 4, 6, 5, 5, 5, 5, 7),
+       status="former",
+       status_note="Parted ways with the Twins on Jan. 30, 2026; joined David Stearns in the Mets' front office in fall 2026."),
     GM("J.J. Picollo", "EVP & General Manager", "KC", 2022,
        "Royals lifer who ran the farm system before taking over.",
        "Modernized a traditional organization, invested heavily in pitching, "
@@ -110,13 +124,24 @@ GMS: list[GM] = [
        R(6, 7, 7, 6, 7, 2, 9, 5, 2, 5, 5, 6)),
 
     # ------------------------------ AL WEST ------------------------------
+    GM("Randy Flores", "General Manager", "HOU", 2026,
+       "Former MLB reliever (2006 champion with St. Louis); Cardinals scouting director and assistant GM since 2018.",
+       "Scouting-and-draft background from the Cardinals' development system, "
+       "hired to restock a thin farm. Works under an owner (Jim Crane) who is heavily "
+       "involved in baseball decisions.",
+       ["Ran the Cardinals' amateur drafts as scouting director",
+        "Cardinals assistant GM (2018-2026)",
+        "Named the Astros' 15th general manager in fall 2026"],
+       R(6, 8, 7, 6, 5, 5, 6, 5, 6, 6, 5, 6)),
     GM("Dana Brown", "General Manager", "HOU", 2023,
        "Former Braves scouting VP; first Black GM in Astros history.",
        "Scout-first evaluator who trusts the eyes as much as the data. Keeps "
        "an aging contender competitive while trying to restock a thin farm.",
        ["Traded Kyle Tucker to the Cubs", "Signed Christian Walker",
         "Helped draft Spencer Strider and Michael Harris II as Atlanta's scouting VP"],
-       R(6, 9, 6, 6, 7, 5, 4, 6, 8, 6, 6, 6)),
+       R(6, 9, 6, 6, 7, 5, 4, 6, 8, 6, 6, 6),
+       status="former",
+       status_note="Fired by the Astros on Aug. 24, 2026, with the club in a first-place tie."),
     GM("Chris Young", "President of Baseball Ops & GM", "TEX", 2020,
        "Former MLB pitcher and Princeton grad; ex-MLB executive.",
        "Aggressive, all-in builder. Spent heavily to jump-start a contender and "
@@ -131,20 +156,45 @@ GMS: list[GM] = [
        ["Built a homegrown rotation (Castillo, Gilbert, Kirby, Woo)",
         "Developed Cal Raleigh", "Ended the 21-year playoff drought (2022)"],
        R(8, 7, 7, 9, 10, 3, 5, 8, 6, 7, 5, 8)),
+    GM("John Mozeliak", "Interim GM & Baseball Operations Consultant", "LAA", 2026,
+       "Ran the Cardinals' baseball operations for 18 years (2008-2025); 2011 World Series title.",
+       "Steady, process-driven veteran brought in to stabilize the club and run the "
+       "search for a permanent GM. Built consistent winners in St. Louis through "
+       "development plus star trades, without big free-agent splurges.",
+       ["2011 World Series title with St. Louis",
+        "Traded for Paul Goldschmidt and Nolan Arenado",
+        "Angels interim GM since June 2026 (contract runs through December)"],
+       R(6, 7, 7, 7, 6, 5, 6, 4, 6, 5, 6, 7),
+       status="interim",
+       status_note="Interim only; says he will not take the permanent job. The Angels plan "
+                   "to hire a full-time GM for 2027 once the sale to Stan Kroenke is approved."),
     GM("Perry Minasian", "General Manager", "LAA", 2020,
        "Former Braves and Blue Jays scouting executive.",
        "Old-school, aggressive promotion of draftees and win-now signings "
        "under a demanding owner. Has struggled to build depth or a pipeline.",
        ["Fast-tracked Zach Neto and Nolan Schanuel to MLB",
         "Kept Shohei Ohtani at the 2023 deadline", "Signed Yusei Kikuchi"],
-       R(5, 7, 4, 4, 6, 6, 3, 7, 8, 5, 6, 4)),
+       R(5, 7, 4, 4, 6, 6, 3, 7, 8, 5, 6, 4),
+       status="former",
+       status_note="Fired by the Angels in late June 2026."),
+    GM("Taylor Smith", "President of Baseball Operations", "ATH", 2026,
+       "Red Sox SVP & assistant GM in charge of R&D (2024-26) after seven years with the Rays.",
+       "Hired at 31 as the youngest head of baseball ops in MLB. R&D-driven, Rays-style "
+       "efficiency for a small-payroll club heading to Las Vegas; works with new GM "
+       "Cam Castro, a Brewers player-development executive.",
+       ["Ran Boston's analytics, sciences and technology departments",
+        "Seven years in the Tampa Bay front office",
+        "Hired Cam Castro (Brewers) as GM in Nov. 2026"],
+       R(10, 6, 7, 8, 7, 2, 7, 6, 4, 5, 3, 9)),
     GM("David Forst", "General Manager", "ATH", 2015,
        "Billy Beane's longtime lieutenant in the Moneyball front office.",
        "Moneyball descendant: find undervalued skills, flip players at peak "
        "value, and survive on one of the smallest payrolls in the sport.",
        ["Extended Brent Rooker", "Drafted Nick Kurtz",
         "Matt Chapman / Matt Olson-era homegrown core"],
-       R(9, 8, 7, 7, 8, 2, 6, 7, 4, 6, 3, 9)),
+       R(9, 8, 7, 7, 8, 2, 6, 7, 4, 6, 3, 9),
+       status="former",
+       status_note="Parted ways with the Athletics on Aug. 7, 2026, after 11 seasons as GM."),
 
     # ------------------------------ NL EAST ------------------------------
     GM("Alex Anthopoulos", "President of Baseball Ops & GM", "ATL", 2017,
@@ -263,4 +313,10 @@ GMS: list[GM] = [
        R(10, 5, 6, 5, 6, 4, 7, 7, 4, 5, 6, 9)),
 ]
 
+# The 30 executives running a club right now (used for fits, assignment, sims)
+GMS: list[GM] = [g for g in ALL_GMS if not g.is_former]
+# Executives who ran a club at the start of 2026 but have since left
+FORMER_GMS: list[GM] = [g for g in ALL_GMS if g.is_former]
 GM_BY_TEAM: dict[str, GM] = {g.team: g for g in GMS}
+
+assert len(GMS) == 30 and len(GM_BY_TEAM) == 30, "need exactly one current GM per team"
