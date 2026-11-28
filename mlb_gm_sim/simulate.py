@@ -7,6 +7,9 @@ team's constraints (budget, farm, window):
 * SELL - trade veterans for prospects and shed payroll
 * HOLD - small moves, let the farm graduate
 
+The field manager adds a small in-season edge (in-game skill plus fit with
+the team and GM), helps prospects stick, and matters more in October.
+
 Then a 162-game season is played, followed by the 12-team postseason
 (3 division winners + 3 wild cards per league).
 """
@@ -16,7 +19,9 @@ import random
 from dataclasses import dataclass, field
 
 from .fit import evaluate
-from .models import GM, Team
+from .manager_fit import evaluate_manager
+from .managers import MANAGER_BY_TEAM
+from .models import GM, Manager, Team
 
 GAMES = 162
 
@@ -25,12 +30,14 @@ GAMES = 162
 class Franchise:
     team: Team
     gm: GM
+    manager: Manager
     talent: float
     farm: float
     infra: float
     payroll_load: float = 0.3        # 0-1 share of budget already committed
     window: str = "bubble"
     fit: float = 50.0
+    mgr_fit: float = 50.0
     wins: int = 0
     log: list[str] = field(default_factory=list)
     history: list[dict] = field(default_factory=list)
@@ -54,14 +61,16 @@ class SeasonResult:
 
 class League:
     def __init__(self, teams: list[Team], assignment: dict[str, GM],
-                 seed: int | None = None, start_year: int = 2026):
+                 seed: int | None = None, start_year: int = 2026,
+                 managers: dict[str, Manager] | None = None):
         self.rng = random.Random(seed)
         self.year = start_year
         self.franchises: dict[str, Franchise] = {}
+        managers = managers or MANAGER_BY_TEAM
         for t in teams:
-            g = assignment[t.abbr]
+            g, m = assignment[t.abbr], managers[t.abbr]
             self.franchises[t.abbr] = Franchise(
-                team=t, gm=g, talent=5.5 + (t.roster - 5.5) * 0.85, farm=float(t.farm),
+                team=t, gm=g, manager=m, mgr_fit=evaluate_manager(m, t, g).score, talent=5.5 + (t.roster - 5.5) * 0.85, farm=float(t.farm),
                 infra=float(t.analytics_infra), window=t.window,
                 payroll_load=0.25 + 0.06 * t.roster,
                 fit=evaluate(g, t).score,
@@ -86,7 +95,8 @@ class League:
             f.farm += restock * rng.uniform(0.7, 1.3)
 
         # Farm graduations
-        grads = f.farm * 0.14 * (0.5 + r["player_dev"] / 10)
+        # (a manager who develops young players helps them stick in the majors)
+        grads = f.farm * 0.14 * (0.5 + r["player_dev"] / 10) * (0.85 + f.manager.r("player_dev") / 40)
         f.talent += grads
         f.farm -= f.farm * 0.16
         if grads > 0.9:
@@ -144,7 +154,13 @@ class League:
     # ------------------------------------------------------------------
     def strength(self, f: Franchise) -> float:
         """Win probability vs. a league-average team (talent is relative)."""
-        return 0.5 + (f.talent - self._mean_talent) * 0.029
+        return 0.5 + (f.talent - self._mean_talent) * 0.029 + self.manager_edge(f)
+
+    @staticmethod
+    def manager_edge(f: Franchise) -> float:
+        """Dugout effect: in-game skill plus how well the manager fits team & GM.
+        Roughly +/-2-3 wins over a season for the best/worst cases."""
+        return (f.manager.in_game - 6.5) * 0.005 + (f.mgr_fit - 60) * 0.0002
 
     def _play_season(self):
         fr = list(self.franchises.values())
@@ -156,7 +172,11 @@ class League:
             f.wins = sum(self.rng.random() < p for _ in range(GAMES))
 
     def _game_prob(self, a: Franchise, b: Franchise) -> float:
-        pa, pb = self.strength(a), self.strength(b)
+        # October magnifies tactics and bullpen management
+        def post(f):
+            m = f.manager
+            return self.strength(f) + ((m.r("tactics") + m.r("bullpen")) / 2 - 6.5) * 0.006
+        pa, pb = post(a), post(b)
         return (pa * (1 - pb)) / (pa * (1 - pb) + pb * (1 - pa))   # log5
 
     def _series(self, a: Franchise, b: Franchise, games: int):
@@ -234,7 +254,8 @@ class League:
         for f in self.franchises.values():
             h = f.history
             rows.append({
-                "gm": f.gm.name, "team": f.abbr, "fit": round(f.fit, 1),
+                "gm": f.gm.name, "manager": f.manager.name, "team": f.abbr,
+                "fit": round(f.fit, 1), "mgr_fit": round(f.mgr_fit, 1),
                 "avg_wins": sum(x["wins"] for x in h) / len(h),
                 "playoffs": sum(x["playoffs"] for x in h),
                 "pennants": sum(x["pennant"] for x in h),
@@ -245,12 +266,13 @@ class League:
                       reverse=True)
 
 
-def monte_carlo(teams, assignment, seasons: int, runs: int, seed: int = 0) -> dict[str, dict]:
+def monte_carlo(teams, assignment, seasons: int, runs: int, seed: int = 0,
+                managers: dict[str, Manager] | None = None) -> dict[str, dict]:
     """Average outcomes per team over many simulated multi-season runs."""
     agg: dict[str, dict] = {t.abbr: {"wins": 0.0, "playoffs": 0, "pennants": 0, "titles": 0}
                             for t in teams}
     for i in range(runs):
-        lg = League(teams, assignment, seed=seed + i)
+        lg = League(teams, assignment, seed=seed + i, managers=managers)
         lg.run(seasons)
         for abbr, f in lg.franchises.items():
             a = agg[abbr]

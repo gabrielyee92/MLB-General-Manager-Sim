@@ -9,7 +9,10 @@ import textwrap
 
 from .fit import evaluate, optimal_assignment, rank_gms_for, rank_teams_for
 from .gms import ALL_GMS, FORMER_GMS, GM_BY_TEAM, GMS
-from .models import GM, GM_ATTRS, PLAYSTYLE_ATTRS, FitResult, Team
+from .manager_fit import evaluate_manager, rank_managers_for, rank_teams_for_manager
+from .managers import ALL_MANAGERS, FORMER_MANAGERS, MANAGER_BY_TEAM, MANAGERS
+from .models import (GM, GM_ATTRS, MANAGER_ATTRS, PLAYSTYLE_ATTRS, FitResult, Manager,
+                     ManagerFit, Team)
 from .simulate import League, monte_carlo
 from .teams import TEAM_BY_ABBR, TEAMS
 
@@ -103,6 +106,8 @@ def print_team_profile(t: Team) -> None:
         print(wrap(f"Note: {t.notes}"))
     print(f"\n  Competitive window: {t.window.upper()}")
     print(f"  Current GM: {GM_BY_TEAM[t.abbr].name}")
+    m = MANAGER_BY_TEAM[t.abbr]
+    print(f"  Manager:    {m.name}{manager_tag(m)}")
     print("\n  Organization:")
     for label, v in (("Payroll capacity", t.payroll_capacity), ("Ownership spending", t.owner_spend),
                      ("MLB roster talent", t.roster), ("Farm system", t.farm),
@@ -179,6 +184,7 @@ def cmd_team(args) -> None:
     if current not in ranked[: args.top]:
         print("\n  CURRENT GM")
         print_fit(current, detail=False)
+    print_dugout(t, top=5)
 
 
 def cmd_fit(args) -> None:
@@ -272,13 +278,13 @@ def cmd_simulate(args) -> None:
                     print(f"    {abbr}: {m}")
 
     print("\n" + "=" * W)
-    print("GM LEADERBOARD".center(W))
+    print("GM & MANAGER LEADERBOARD".center(W))
     print("=" * W)
-    print(f"  {'GM':<20} {'Team':<5} {'Fit':>5} {'AvgW':>6} {'Playoffs':>9} {'Pennants':>9} "
-          f"{'Titles':>7} {'Farm':>5}")
+    print(f"  {'GM':<18} {'Manager':<18} {'Team':<5} {'AvgW':>5} {'Playoffs':>8} "
+          f"{'Pennants':>8} {'Titles':>6}")
     for r in league.gm_summary():
-        print(f"  {r['gm']:<20} {r['team']:<5} {r['fit']:5.1f} {r['avg_wins']:6.1f} "
-              f"{r['playoffs']:>9} {r['pennants']:>9} {r['titles']:>7} {r['end_farm']:5.1f}")
+        print(f"  {r['gm']:<18} {r['manager']:<18} {r['team']:<5} {r['avg_wins']:5.1f} "
+              f"{r['playoffs']:>8} {r['pennants']:>8} {r['titles']:>6}")
 
 
 def cmd_compare(args) -> None:
@@ -297,6 +303,104 @@ def cmd_compare(args) -> None:
         print(f"  {t.abbr:<5} {cur[t.abbr].name:<20} {x['wins']:5.1f} {x['title_rate']:7.1%}   "
               f"{opt[t.abbr].name:<20} {y['wins']:5.1f} {y['title_rate']:7.1%} "
               f"{y['wins'] - x['wins']:+5.1f}")
+
+
+# ---------------------------------------------------------------------------
+# Field managers
+# ---------------------------------------------------------------------------
+def find_manager(query: str) -> Manager:
+    q = query.lower().strip()
+    if q.upper() in MANAGER_BY_TEAM:
+        return MANAGER_BY_TEAM[q.upper()]
+    hits = [m for m in ALL_MANAGERS if q in m.name.lower()]
+    if len(hits) == 1:
+        return hits[0]
+    if not hits:
+        sys.exit(f"No manager matches '{query}'. Try `python main.py managers`.")
+    sys.exit(f"'{query}' matches several managers: {', '.join(m.name for m in hits)}")
+
+
+def manager_tag(m: Manager) -> str:
+    return {"incoming": " (new for 2027)", "outgoing": " (not returning)",
+            "former": " (former)"}.get(m.status, "")
+
+
+def print_manager_fit(f: ManagerFit) -> None:
+    here = (" (current manager)" if f.manager.runs(f.team.abbr)
+            else " (former manager)" if f.manager.team == f.team.abbr else "")
+    print(f"\n{f.manager.name} -> {f.team.name}{here}, working with GM {f.gm.name}")
+    print(f"  Fit score: {f.score:5.1f}/100  [{bar(f.score, 100, 20)}]  Grade {f.grade}"
+          f"   (team {f.team_score:+.2f}, GM {f.gm_score:+.2f})")
+    for label, items, sym in (("PROS", f.pros, "+"), ("CONS", f.cons, "-")):
+        if items:
+            print(f"  {label}")
+            for x in items:
+                print(textwrap.fill(x, W, initial_indent=f"    {sym} ", subsequent_indent="      "))
+
+
+def print_manager_profile(m: Manager) -> None:
+    team = TEAM_BY_ABBR[m.team].name
+    role = f"Former manager, {team}" if m.is_former else f"Manager, {team}{manager_tag(m)}"
+    header(f"{m.name.upper()}  |  {role} (since {m.since})")
+    if m.status_note:
+        print(wrap(f"Status: {m.status_note}"))
+    print(f"  Archetype: {m.archetype}")
+    print(wrap(f"Background: {m.background}"))
+    print()
+    print(wrap(f"Dugout style: {m.style}"))
+    print("\n  Highlights:")
+    for h in m.highlights:
+        print(f"    * {h}")
+    print("\n  Ratings:")
+    for k, label in MANAGER_ATTRS.items():
+        print(f"    {label:<44} {m.r(k):>2}  {bar(m.r(k))}")
+
+
+def cmd_managers(_args) -> None:
+    header("MLB FIELD MANAGERS (the dugout)")
+    print(f"  {'Manager':<20} {'Team':<5} {'Since':<6} {'Archetype':<22} {'GM':<17} {'Fit':>5}")
+    print("  " + "-" * (W - 4))
+    for m in sorted(MANAGERS, key=lambda m: m.name.split()[-1]):
+        g = GM_BY_TEAM[m.team]
+        f = evaluate_manager(m, TEAM_BY_ABBR[m.team], g)
+        print(f"  {m.name:<20} {m.team:<5} {m.since:<6} {m.archetype:<22} "
+              f"{g.name:<17} {f.score:5.1f}{manager_tag(m)}")
+    print("\n  Former managers (replaced during 2026; still scored as candidates):")
+    for m in FORMER_MANAGERS:
+        print(wrap(f"{m.name} (ex-{m.team}, {m.archetype}): {m.status_note}"))
+
+
+def cmd_manager(args) -> None:
+    m = find_manager(args.name)
+    print_manager_profile(m)
+    ranked = rank_teams_for_manager(m, TEAMS, GM_BY_TEAM)
+    print("\n" + "-" * W)
+    print(f"  WHERE {m.name.upper()} FITS (team + that team's current GM)")
+    print("-" * W)
+    for i, f in enumerate(ranked, 1):
+        mark = ("  <- current team" if m.runs(f.team.abbr)
+                else "  <- former team" if m.team == f.team.abbr else "")
+        print(f"  {i:>2}. {f.team.name:<24} {f.score:5.1f}  {f.grade:<3} "
+              f"{bar(f.score, 100, 20)}{mark}")
+    print("\n  BEST FITS")
+    for f in ranked[: args.top]:
+        print_manager_fit(f)
+    print("\n  WORST FITS")
+    for f in ranked[-args.bottom:]:
+        print_manager_fit(f)
+
+
+def print_dugout(t: Team, top: int) -> None:
+    g, m = GM_BY_TEAM[t.abbr], MANAGER_BY_TEAM[t.abbr]
+    print("\n" + "-" * W)
+    print(f"  THE DUGOUT: {m.name}{manager_tag(m)} with GM {g.name}")
+    print("-" * W)
+    print_manager_fit(evaluate_manager(m, t, g))
+    ranked = rank_managers_for(t, g, ALL_MANAGERS)
+    print(f"\n  BEST MANAGER FITS FOR THE {t.name.upper()} (with {g.name})")
+    for i, f in enumerate(ranked[:top], 1):
+        who = f"ex-{f.manager.team}" if f.manager.is_former else f.manager.team
+        print(f"  {i:>2}. {f.manager.name:<20} ({who:<6}) {f.score:5.1f}  {f.grade}")
 
 
 def interactive() -> None:
@@ -318,6 +422,9 @@ def interactive() -> None:
             seed=None, verbose=False))),
         "9": ("Monte Carlo: current vs optimal", lambda: cmd_compare(argparse.Namespace(
             seasons=5, runs=int(input("Runs [50]: ") or 50), seed=0))),
+        "10": ("List all field managers", lambda: cmd_managers(None)),
+        "11": ("Manager profile + where they fit", lambda: cmd_manager(argparse.Namespace(
+            name=input("Manager name: "), top=3, bottom=2))),
     }
     while True:
         header("MLB GENERAL MANAGER SIMULATION")
@@ -341,6 +448,11 @@ def main(argv: list[str] | None = None) -> None:
 
     sub.add_parser("gms", help="list all GMs").set_defaults(fn=cmd_gms)
     sub.add_parser("teams", help="list all teams").set_defaults(fn=cmd_teams)
+    sub.add_parser("managers", help="list all field managers").set_defaults(fn=cmd_managers)
+
+    s = sub.add_parser("manager", help="manager profile and where they fit on all 30 teams")
+    s.add_argument("name"); s.add_argument("--top", type=int, default=3)
+    s.add_argument("--bottom", type=int, default=2); s.set_defaults(fn=cmd_manager)
 
     s = sub.add_parser("gm", help="GM profile and where they fit on all 30 teams")
     s.add_argument("name"); s.add_argument("--top", type=int, default=3)

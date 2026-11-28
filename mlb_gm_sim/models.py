@@ -108,6 +108,14 @@ class Team:
         return f"{self.league} {self.division}"
 
 
+def letter_grade(s: float) -> str:
+    for cutoff, g in ((88, "A+"), (82, "A"), (77, "A-"), (72, "B+"), (67, "B"),
+                      (62, "B-"), (57, "C+"), (52, "C"), (47, "C-"), (40, "D")):
+        if s >= cutoff:
+            return g
+    return "F"
+
+
 @dataclass
 class FitResult:
     gm: GM
@@ -119,9 +127,81 @@ class FitResult:
 
     @property
     def grade(self) -> str:
-        s = self.score
-        for cutoff, g in ((88, "A+"), (82, "A"), (77, "A-"), (72, "B+"), (67, "B"),
-                          (62, "B-"), (57, "C+"), (52, "C"), (47, "C-"), (40, "D")):
-            if s >= cutoff:
-                return g
-        return "F"
+        return letter_grade(self.score)
+
+
+# --------------------------------------------------------------------------
+# Field managers (the person in the dugout)
+# --------------------------------------------------------------------------
+MANAGER_ATTRS: dict[str, str] = {
+    "tactics": "In-game tactics",
+    "bullpen": "Bullpen management",
+    "analytics": "Embraces front-office data",
+    "player_dev": "Developing young players",
+    "clubhouse": "Clubhouse leadership & communication",
+    "aggressiveness": "Aggressiveness (running game, bold calls)",
+    "experience": "Managing experience & track record",
+    "media": "Handling media / big-market spotlight",
+}
+
+
+@dataclass
+class Manager:
+    name: str
+    team: str                 # team they manage (or last managed, if former)
+    since: int                # year they took over that team
+    background: str
+    style: str
+    highlights: list[str]
+    ratings: dict[str, int]
+    status: str = "current"   # "current", "incoming", "outgoing" or "former"
+    status_note: str = ""
+
+    def r(self, attr: str) -> int:
+        return self.ratings[attr]
+
+    @property
+    def is_former(self) -> bool:
+        return self.status == "former"
+
+    def runs(self, abbr: str) -> bool:
+        return not self.is_former and self.team == abbr
+
+    @property
+    def in_game(self) -> float:
+        """Overall in-season managing quality (1-10)."""
+        r = self.ratings
+        return (r["tactics"] + r["bullpen"] + r["clubhouse"]) / 3
+
+    @property
+    def archetype(self) -> str:
+        r = self.ratings
+        if r["experience"] >= 9 and r["clubhouse"] >= 9:
+            return "Proven Winner"
+        if r["experience"] <= 2:
+            return "First-Time Skipper"
+        if r["tactics"] >= 9 and r["analytics"] >= 9:
+            return "Analytical Tactician"
+        if r["clubhouse"] >= 9:
+            return "Players' Manager"
+        if r["player_dev"] >= 8:
+            return "Teacher / Developer"
+        if r["aggressiveness"] >= 8:
+            return "Aggressive Risk-Taker"
+        return "Steady Hand"
+
+
+@dataclass
+class ManagerFit:
+    manager: Manager
+    team: Team
+    gm: GM
+    score: float
+    team_score: float          # -1..1, manager vs. team needs
+    gm_score: float            # -1..1, manager vs. GM philosophy
+    pros: list[str] = field(default_factory=list)
+    cons: list[str] = field(default_factory=list)
+
+    @property
+    def grade(self) -> str:
+        return letter_grade(self.score)

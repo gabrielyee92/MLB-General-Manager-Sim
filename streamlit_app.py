@@ -12,7 +12,10 @@ import streamlit as st
 
 from mlb_gm_sim.fit import WEIGHTS, evaluate, optimal_assignment, rank_gms_for, rank_teams_for
 from mlb_gm_sim.gms import ALL_GMS, FORMER_GMS, GM_BY_TEAM, GMS
-from mlb_gm_sim.models import GM, GM_ATTRS, PLAYSTYLE_ATTRS, FitResult
+from mlb_gm_sim.manager_fit import evaluate_manager, rank_managers_for, rank_teams_for_manager
+from mlb_gm_sim.managers import ALL_MANAGERS, FORMER_MANAGERS, MANAGER_BY_TEAM, MANAGERS
+from mlb_gm_sim.models import (GM, GM_ATTRS, MANAGER_ATTRS, PLAYSTYLE_ATTRS, FitResult,
+                               ManagerFit)
 from mlb_gm_sim.simulate import League, monte_carlo
 from mlb_gm_sim.teams import TEAM_BY_ABBR, TEAMS
 
@@ -76,9 +79,10 @@ def ratings_chart(values: dict[str, int], labels: dict[str, str], color: str = "
     df = pd.DataFrame({"Attribute": [labels[k] for k in values], "Rating": list(values.values())})
     chart = (alt.Chart(df).mark_bar(color=color, cornerRadiusEnd=3)
              .encode(x=alt.X("Rating:Q", scale=alt.Scale(domain=[0, 10])),
-                     y=alt.Y("Attribute:N", sort=None, title=None),
+                     y=alt.Y("Attribute:N", sort=None, title=None,
+                             axis=alt.Axis(labelLimit=260, labelOverlap=False)),
                      tooltip=["Attribute", "Rating"])
-             .properties(height=28 * len(df)))
+             .properties(height=32 * len(df)))
     text = chart.mark_text(align="left", dx=4, color="gray").encode(text="Rating:Q")
     st.altair_chart(chart + text, width="stretch")
 
@@ -131,17 +135,63 @@ def fit_table(results: list[FitResult], key: str, current_col: str) -> None:
 # ---------------------------------------------------------------------------
 # Pages
 # ---------------------------------------------------------------------------
+MGR_BY_NAME = {m.name: m for m in ALL_MANAGERS}
+ALL_MGR_NAMES = (sorted((m.name for m in MANAGERS), key=_by_last)
+                 + sorted((m.name for m in FORMER_MANAGERS), key=_by_last))
+MGR_TAGS = {"incoming": "new for 2027", "outgoing": "not returning", "former": "former"}
+
+
+def mgr_label(name: str) -> str:
+    m = MGR_BY_NAME[name]
+    tag = MGR_TAGS.get(m.status)
+    where = f"ex-{m.team}" if m.is_former else m.team
+    return f"{name} ({where}{', ' + tag if tag and not m.is_former else ''})"
+
+
+def show_manager_fit(f: ManagerFit) -> None:
+    here = (" · current manager" if f.manager.runs(f.team.abbr)
+            else " · former manager here" if f.manager.team == f.team.abbr else "")
+    c1, c2 = st.columns([1, 3])
+    c1.metric("Manager fit", f"{f.score:.1f}", help="60% fit with the team, 40% fit with its GM")
+    c1.markdown(f"**Grade: {f.grade}**{here}")
+    c1.caption(f"Team fit {f.team_score:+.2f} · GM fit {f.gm_score:+.2f} (scale -1 to +1)")
+    with c2:
+        p, n = st.columns(2)
+        with p:
+            st.markdown("**Pros**")
+            for x in f.pros or ["No standout strengths here."]:
+                st.markdown(f":green[✔] {x}")
+        with n:
+            st.markdown("**Cons**")
+            for x in f.cons or ["No major red flags."]:
+                st.markdown(f":red[✘] {x}")
+
+
+def manager_table(fits: list[ManagerFit], by_team: bool) -> None:
+    df = pd.DataFrame([{
+        "Rank": i,
+        ("Team" if by_team else "Manager"): (f.team.name if by_team else mgr_label(f.manager.name)),
+        "GM": f.gm.name, "Fit": round(f.score, 1), "Grade": f.grade,
+        "Here now": "⭐" if f.manager.runs(f.team.abbr) else "",
+    } for i, f in enumerate(fits, 1)])
+    if not by_team:
+        df = df.drop(columns="GM")
+    st.dataframe(df, hide_index=True, width="stretch", height=420,
+                 column_config={"Fit": st.column_config.ProgressColumn(
+                     "Fit", min_value=0, max_value=100, format="%.1f")})
+
+
 def page_home() -> None:
     st.title("⚾ MLB General Manager Simulation")
     st.markdown(
-        "Every MLB baseball-operations leader, every club, and how well each one "
-        "would fit everywhere else. Explore GM and team styles, see the pros and "
-        "cons of each match, and simulate seasons where each GM runs their club "
-        "their own way.")
+        "Every MLB baseball-operations leader, every dugout manager, every club, and "
+        "how well each one would fit everywhere else. Explore GM, manager and team "
+        "styles, see the pros and cons of each match, and simulate seasons where each "
+        "GM and manager run their club their own way.")
     df = fit_matrix_df()
     cur = df[df["Current"]]
     a, b, c, d = st.columns(4)
-    a.metric("GMs", len(GMS))
+    a.metric("GMs / Managers", f"{len(GMS)} / {len(MANAGERS)}")
     b.metric("Teams", len(TEAMS))
     best = cur.loc[cur["Fit"].idxmax()]
     worst = cur.loc[cur["Fit"].idxmin()]
@@ -162,6 +212,29 @@ def page_home() -> None:
                  hide_index=True, width="stretch", height=600,
                  column_config={"Fit with own team": st.column_config.ProgressColumn(
                      min_value=0, max_value=100, format="%.1f")})
+    st.subheader("Every dugout: GM + manager pairings")
+    duo = []
+    for t in TEAMS:
+        g, m = GM_BY_TEAM[t.abbr], MANAGER_BY_TEAM[t.abbr]
+        f = evaluate_manager(m, t, g)
+        duo.append({"Team": t.name, "GM": g.name, "Manager": m.name,
+                    "Manager status": MGR_TAGS.get(m.status, ""),
+                    "Manager archetype": m.archetype, "Manager fit": round(f.score, 1)})
+    st.dataframe(pd.DataFrame(duo).sort_values("Manager fit", ascending=False),
+                 hide_index=True, width="stretch", height=600,
+                 column_config={"Manager fit": st.column_config.ProgressColumn(
+                     min_value=0, max_value=100, format="%.1f")})
+
+    st.subheader("Dugout changes during 2026")
+    st.dataframe(pd.DataFrame([{
+        "Team": TEAM_BY_ABBR[m.team].name, "Former manager": m.name,
+        "What happened": m.status_note,
+        "Manager now": mgr_label(MANAGER_BY_TEAM[m.team].name)} for m in FORMER_MANAGERS]
+        + [{"Team": TEAM_BY_ABBR[m.team].name, "Former manager": m.name,
+            "What happened": m.status_note, "Manager now": "Search underway"}
+           for m in MANAGERS if m.status == "outgoing"]),
+        hide_index=True, width="stretch")
+
     st.subheader("Front-office changes during 2026")
     st.markdown("These executives left their clubs during 2026. They're still in the app "
                 "as candidates, so you can see where they'd fit next.")
@@ -222,7 +295,8 @@ def page_team() -> None:
     t = TEAM_BY_ABBR[TEAM_LABELS[label]]
     st.header(t.name)
     st.markdown(f"**{t.full_division}** · {t.market}-market · window: **{t.window.upper()}** · "
-                f"current GM: **{GM_BY_TEAM[t.abbr].name}**")
+                f"GM: **{GM_BY_TEAM[t.abbr].name}** · manager: "
+                f"**{mgr_label(MANAGER_BY_TEAM[t.abbr].name)}**")
     st.markdown(f"**Playstyle:** {t.identity}")
     if t.notes:
         st.markdown(f"**Note:** {t.notes}")
@@ -250,6 +324,59 @@ def page_team() -> None:
         pick = st.selectbox("See pros and cons for a GM", [r.gm.name for r in ranked],
                             format_func=gm_label, key="team_gm_pick")
         show_fit(next(r for r in ranked if r.gm.name == pick), components=True)
+
+    g, m = GM_BY_TEAM[t.abbr], MANAGER_BY_TEAM[t.abbr]
+    st.subheader(f"The dugout: {m.name} with GM {g.name}")
+    if m.status_note:
+        st.info(m.status_note)
+    show_manager_fit(evaluate_manager(m, t, g))
+
+    st.subheader(f"Which managers fit the {t.name} (working with {g.name})")
+    fits = rank_managers_for(t, g, ALL_MANAGERS)
+    c1, c2 = st.columns([2, 3])
+    with c1:
+        manager_table(fits, by_team=False)
+    with c2:
+        mp = st.selectbox("See pros and cons for a manager", [f.manager.name for f in fits],
+                          format_func=mgr_label, key="team_mgr_pick")
+        show_manager_fit(next(f for f in fits if f.manager.name == mp))
+
+
+def page_managers() -> None:
+    st.title("Field Managers")
+    st.markdown("The person in the dugout. Each manager's fit blends how well they suit "
+                "the **team** (window, market, roster, young talent) with how well they "
+                "align with that team's **GM** (data, patience, urgency).")
+    name = st.selectbox("Choose a manager (former managers are listed last)", ALL_MGR_NAMES,
+                        index=ALL_MGR_NAMES.index("Dave Roberts"), format_func=mgr_label)
+    m = MGR_BY_NAME[name]
+    team = TEAM_BY_ABBR[m.team].name
+    st.header(m.name)
+    role = f"Former manager, {team}" if m.is_former else f"Manager, {team}"
+    st.markdown(f"**{role}** · since {m.since} · Archetype: **{m.archetype}**")
+    if m.status_note:
+        (st.warning if m.is_former else st.info)(m.status_note)
+
+    left, right = st.columns([3, 2])
+    with left:
+        st.markdown(f"**Background:** {m.background}")
+        st.markdown(f"**Dugout style:** {m.style}")
+        st.markdown("**Highlights**")
+        for h in m.highlights:
+            st.markdown(f"- {h}")
+    with right:
+        st.markdown("**Ratings**")
+        ratings_chart(m.ratings, MANAGER_ATTRS, color="#6b3a8c")
+
+    st.subheader(f"Where {m.name} fits (each team with its current GM)")
+    ranked = rank_teams_for_manager(m, TEAMS, GM_BY_TEAM)
+    c1, c2 = st.columns([2, 3])
+    with c1:
+        manager_table(ranked, by_team=True)
+    with c2:
+        pick = st.selectbox("See pros and cons for a team", [f.team.name for f in ranked],
+                            key="mgr_team_pick")
+        show_manager_fit(next(f for f in ranked if f.team.name == pick))
 
 
 def page_fit() -> None:
@@ -334,7 +461,8 @@ def page_simulate() -> None:
     st.markdown(
         "Each offseason players age, prospects graduate, and every GM decides to "
         "**buy**, **sell** or **hold** based on their style and their club's budget. "
-        "Then a 162-game season and the 12-team postseason are played.")
+        "Managers add a small in-season edge (worth up to ~3 wins) that grows in "
+        "October. Then a 162-game season and the 12-team postseason are played.")
     c1, c2, c3 = st.columns(3)
     seasons = c1.slider("Seasons", 1, 15, 5)
     mode = c2.radio("GM assignment", ["Current", "Optimal", "Random"], horizontal=True)
@@ -372,9 +500,10 @@ def page_simulate() -> None:
     } for s in results])
     st.dataframe(champs, hide_index=True, width="stretch")
 
-    st.subheader("GM leaderboard")
+    st.subheader("GM & manager leaderboard")
     lb = pd.DataFrame(league.gm_summary()).rename(columns={
-        "gm": "GM", "team": "Team", "fit": "Fit", "avg_wins": "Avg wins",
+        "gm": "GM", "manager": "Manager", "team": "Team", "fit": "GM fit",
+        "mgr_fit": "Manager fit", "avg_wins": "Avg wins",
         "playoffs": "Playoffs", "pennants": "Pennants", "titles": "Titles",
         "end_talent": "End talent", "end_farm": "End farm"})
     lb["Avg wins"] = lb["Avg wins"].round(1)
@@ -450,6 +579,7 @@ def page_compare() -> None:
 PAGES = {
     "🏠 Overview": page_home,
     "👔 GM Profiles": page_gm,
+    "🧢 Managers": page_managers,
     "🏟️ Team Profiles": page_team,
     "🔬 Fit Lab": page_fit,
     "🗺️ Fit Matrix": page_matrix,
@@ -462,6 +592,6 @@ with st.sidebar:
     st.markdown("## ⚾ MLB GM Sim")
     page = st.radio("Go to", list(PAGES), label_visibility="collapsed")
     st.divider()
-    st.caption("Ratings are subjective estimates. Front offices verified November 2026.")
+    st.caption("Ratings are subjective estimates. GMs and managers verified November 2026.")
 
 PAGES[page]()
