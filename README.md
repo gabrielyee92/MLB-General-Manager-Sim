@@ -21,6 +21,16 @@ python main.py compare --runs 100      # Monte Carlo: current vs optimal GMs
 GM names match on any part of the name (`Dombrowski`, `AJ`), or use the team
 abbreviation they run (`gm LAD`).
 
+## Web app (Streamlit)
+
+```powershell
+pip install -r requirements.txt
+streamlit run streamlit_app.py
+```
+
+To deploy on Streamlit Community Cloud, use branch `main` and main file path
+`streamlit_app.py`.
+
 ## How it works
 
 | File | Purpose |
