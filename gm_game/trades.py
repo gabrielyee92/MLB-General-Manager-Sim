@@ -72,6 +72,13 @@ def evaluate(lg: League, ai_team: str, get_ids: list[int], give_ids: list[int]) 
         notes.append("We don't have room for that many players.")
         return TradeEval(False, _voice(gm, "roster", notes), v_in, v_out, 0, notes)
 
+    # stars aren't given away just to dump salary
+    stars = [P[pid] for pid in get_ids if P[pid].ovr >= 62]
+    if stars and v_in < 8 * len(stars):
+        notes.append(f"{stars[0].name} is a cornerstone player; I need real talent back.")
+        return TradeEval(False, _voice(gm, "no", notes, 20), v_in, v_out, round(8 * len(stars) - v_in, 1),
+                         notes)
+
     # willingness: aggressive traders accept thinner margins
     margin = 3.0 + 0.06 * max(v_out, 0) - (gm.r("trade_aggression") - 5) * 1.0
     if v_out <= 0 and v_in >= 0:

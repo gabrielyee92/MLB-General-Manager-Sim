@@ -11,6 +11,8 @@ EVENTS = ("k", "bb", "hr", "b3", "b2", "b1")          # per-PA outcomes; out = r
 POSITIONS = ("C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH")
 LINEUP_SLOTS = POSITIONS
 ACTIVE_ROSTER = 26
+UNLIMITED_BUDGET = 100_000.0       # $M; effectively no limit
+BUDGET_MODES = ("realistic", "custom", "unlimited")
 MAX_PITCHERS = 13
 
 
@@ -103,6 +105,14 @@ class TeamState:
     history: list[dict] = field(default_factory=list)
     auto_lineup: bool = True
     dead_money: list[dict] = field(default_factory=list)   # released players still being paid
+    budget_mode: str = "realistic"  # realistic | custom | unlimited
+
+    @property
+    def unlimited(self) -> bool:
+        return self.budget_mode == "unlimited"
+
+    def budget_label(self) -> str:
+        return "Unlimited" if self.unlimited else f"${self.budget:,.1f}M"
 
 
 @dataclass

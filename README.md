@@ -32,6 +32,12 @@ deadline after day 120) → **postseason** (12-team bracket) → **offseason**
 | League | Standings, leaders, player search, power rankings, awards and history |
 | Finances | Payroll vs. budget, contracts, dead money, owner reviews |
 
+**Money:** when you start a career, choose your payroll budget (Realistic, a
+Custom amount, or **Unlimited**) and the other 29 clubs' budgets (Realistic, same
+as yours, custom per team, or unlimited for everyone). Custom and unlimited
+budgets stay fixed; realistic ones grow or shrink with winning. You can change
+any club's budget later under Finances → Commissioner.
+
 **Saving:** Streamlit doesn't keep files between visits, so download a save file
 (Front Office → Save) and load it next time. Saves are ~0.5 MB.
 

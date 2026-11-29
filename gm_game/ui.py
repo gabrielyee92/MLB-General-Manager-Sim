@@ -165,9 +165,12 @@ def page_front_office() -> None:
     b.metric("Record", f"{t.wins}-{t.losses}",
              f"{t.runs_for - t.runs_against:+d} run diff" if lg.phase != "offseason" else None)
     pay = lg.payroll(lg.user_team)
-    c.metric("Payroll", money(pay), f"{money(t.budget - pay)} under budget" if pay <= t.budget
-             else f"{money(pay - t.budget)} OVER budget", delta_color="normal" if pay <= t.budget
-             else "inverse")
+    if t.unlimited:
+        c.metric("Payroll", money(pay), "💸 Unlimited budget", delta_color="off")
+    else:
+        c.metric("Payroll", money(pay), f"{money(t.budget - pay)} under budget" if pay <= t.budget
+                 else f"{money(pay - t.budget)} OVER budget",
+                 delta_color="normal" if pay <= t.budget else "inverse")
     d.metric("Owner confidence", f"{lg.owner.get('confidence', 60)}/100")
     d.caption(f"Goal: {lg.owner.get('goal', '-')}")
 
@@ -299,6 +302,92 @@ def fired_screen(lg: League) -> None:
         st.rerun()
 
 
+MODE_LABELS = {"realistic": "Realistic", "custom": "Custom", "unlimited": "Unlimited"}
+
+
+def money_settings(user: str) -> dict[str, tuple[str, float | None]]:
+    """Budget choices for a new career. Returns {team: (mode, amount)}."""
+    st.markdown("#### 💰 Money")
+    st.caption("Realistic budgets come from each club's market size and how much its owner "
+               "spends. Custom budgets stay fixed every season; Unlimited means payroll never "
+               "limits you (or them).")
+    est = {a: season.team_budget(TEAM_BY_ABBR[a]) for a in TEAM_NAMES}
+    mine = st.radio("Your payroll budget", ["Realistic", "Custom", "Unlimited"], horizontal=True,
+                    help=f"Realistic for the {TEAM_NAMES[user]} is about ${est[user]:.0f}M "
+                         f"(raised to fit the current payroll if needed).")
+    my_amt = None
+    if mine == "Custom":
+        my_amt = st.number_input("Your budget ($M per season)", 20.0, 5000.0,
+                                 float(round(est[user], -1)), step=10.0)
+    elif mine == "Unlimited":
+        st.success("💸 Unlimited money: sign anyone, absorb any contract. Ownership won't "
+                   "complain about payroll (they still want wins).")
+    others = st.radio("The other 29 teams", ["Realistic", "Same as mine", "Custom per team",
+                                             "Unlimited for everyone"], horizontal=True)
+    my_mode = mine.lower()
+    out: dict[str, tuple[str, float | None]] = {user: (my_mode, my_amt)}
+    ai = [a for a in sorted(TEAM_NAMES, key=TEAM_NAMES.get) if a != user]
+    if others == "Same as mine":
+        amt = my_amt if my_mode == "custom" else est[user]
+        for a in ai:
+            out[a] = ("unlimited", None) if my_mode == "unlimited" else ("custom", amt)
+    elif others == "Unlimited for everyone":
+        for a in ai:
+            out[a] = ("unlimited", None)
+    elif others == "Custom per team":
+        df = pd.DataFrame([{"Team": TEAM_NAMES[a], "GM": GM_BY_TEAM[a].name,
+                            "Budget ($M)": round(est[a], 1), "Unlimited": False} for a in ai])
+        edited = st.data_editor(df, hide_index=True, width="stretch", height=420,
+                                disabled=["Team", "GM"], key="ai_budgets",
+                                column_config={"Budget ($M)": st.column_config.NumberColumn(
+                                    min_value=20.0, max_value=5000.0, step=5.0, format="$%.1fM")})
+        for a, (_, row) in zip(ai, edited.iterrows()):
+            out[a] = ("unlimited", None) if row["Unlimited"] else ("custom", float(row["Budget ($M)"]))
+    return out
+
+
+def budget_editor(lg: League) -> None:
+    """Commissioner tool: change any club's budget mid-career."""
+    rows = []
+    for a in sorted(lg.teams, key=TEAM_NAMES.get):
+        t = lg.teams[a]
+        rows.append({"Team": ("⭐ " if a == lg.user_team else "") + t.name, "GM": t.gm,
+                     "Mode": MODE_LABELS[t.budget_mode],
+                     "Budget ($M)": None if t.unlimited else t.budget,
+                     "Payroll ($M)": lg.payroll(a), "abbr": a})
+    df = pd.DataFrame(rows)
+    edited = st.data_editor(
+        df, hide_index=True, width="stretch", height=560, key="budget_editor",
+        disabled=["Team", "GM", "Payroll ($M)"], column_order=["Team", "GM", "Mode",
+                                                               "Budget ($M)", "Payroll ($M)"],
+        column_config={
+            "Mode": st.column_config.SelectboxColumn(options=list(MODE_LABELS.values()),
+                                                     required=True),
+            "Budget ($M)": st.column_config.NumberColumn(min_value=20.0, max_value=5000.0,
+                                                         step=5.0, format="$%.1fM"),
+            "Payroll ($M)": st.column_config.NumberColumn(format="$%.1fM")})
+    st.caption("Pick Custom and type an amount, Realistic to restore the club's normal budget, "
+               "or Unlimited.")
+    if st.button("Apply budget changes", type="primary"):
+        changed = []
+        inv = {v: k for k, v in MODE_LABELS.items()}
+        for (_, old), (_, new) in zip(df.iterrows(), edited.iterrows()):
+            mode = inv[new["Mode"]]
+            amt = new["Budget ($M)"]
+            if mode == "custom" and (amt is None or pd.isna(amt)):
+                amt = lg.teams[new["abbr"]].budget if not lg.teams[new["abbr"]].unlimited else 250.0
+            same_amt = (pd.isna(old["Budget ($M)"]) and pd.isna(amt)) or old["Budget ($M)"] == amt
+            if mode != inv[old["Mode"]] or (mode == "custom" and not same_amt):
+                season.set_budget(lg, new["abbr"], mode, amt)
+                changed.append(f"{TEAM_NAMES[new['abbr']]} → {lg.teams[new['abbr']].budget_label()}")
+        if changed:
+            lg.log("Budget changes: " + "; ".join(changed) + ".")
+            flash("Updated: " + "; ".join(changed), "success")
+        else:
+            flash("No changes to apply.", "info")
+        st.rerun()
+
+
 def new_career() -> None:
     st.title("⚾ MLB GM Career")
     st.markdown(
@@ -318,11 +407,12 @@ def new_career() -> None:
                     f"Manager: **{MANAGER_BY_TEAM[abbr].name}**. {t.identity}")
         st.caption(f"Market: {t.market} · competitive window: {t.window} · "
                    f"ownership spending {t.owner_spend}/10")
+        budgets = money_settings(abbr)
         seed = st.number_input("Random seed", 1, 999999, 2027,
                                help="Same seed and same moves = same results.")
         if st.button("🚀 Start career", type="primary"):
             with st.spinner("Loading 3,000+ real players and building rosters..."):
-                st.session_state["lg"] = season.new_league(abbr, int(seed))
+                st.session_state["lg"] = season.new_league(abbr, int(seed), budgets=budgets)
             st.rerun()
     with c2:
         st.subheader("Load a saved career")
@@ -367,7 +457,7 @@ def page_roster() -> None:
     mlb = lg.roster(me, "MLB")
     n_p = sum(1 for p in mlb if p.role in ("SP", "RP"))
     st.caption(f"Active roster: {len(mlb)}/26 · pitchers {n_p}/13 max · "
-               f"payroll {money(lg.payroll(me))} of {money(lg.teams[me].budget)}")
+               f"payroll {money(lg.payroll(me))} of {lg.teams[me].budget_label()}")
     for msg in roster_problems(lg, me):
         st.warning(msg)
     tabs = st.tabs(["Active roster", "Triple-A", "Double-A", "Lineup & pitching staff",
@@ -593,9 +683,12 @@ def page_free_agency() -> None:
     P = lg.players
     st.title("✍️ Free Agency & Contracts")
     t = lg.teams[me]
-    room = t.budget - lg.payroll(me)
-    st.caption(f"Budget room: {money(room)} (ownership allows going up to 15% over budget, "
-               f"but it hurts their confidence in you).")
+    if t.unlimited:
+        st.caption("💸 Unlimited budget: offer whatever it takes.")
+    else:
+        room = t.budget - lg.payroll(me)
+        st.caption(f"Budget room: {money(room)} (ownership allows going up to 15% over budget, "
+                   f"but it hurts their confidence in you).")
     if lg.phase == "offseason" and lg.fa_day:
         st.info(f"Free agency day {lg.fa_day}/{freeagency.FA_DAYS}. Offers are decided as days "
                 f"advance; players weigh total guaranteed money (extra years help) and whether "
@@ -792,12 +885,11 @@ def page_league() -> None:
                 st.caption("No match.")
     with tabs[3]:
         rows = sorted(({"Team": TEAM_NAMES[a], "GM": lg.teams[a].gm, "Strength": round(
-            team_strength(lg, a), 1), "Payroll": lg.payroll(a), "Budget": lg.teams[a].budget,
+            team_strength(lg, a), 1), "Payroll": lg.payroll(a), "Budget": lg.teams[a].budget_label(),
             "W": lg.teams[a].wins, "L": lg.teams[a].losses} for a in lg.teams),
             key=lambda r: -r["Strength"])
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", height=1000,
-                     column_config={"Payroll": st.column_config.NumberColumn(format="$%.1fM"),
-                                    "Budget": st.column_config.NumberColumn(format="$%.1fM")})
+                     column_config={"Payroll": st.column_config.NumberColumn(format="$%.1fM")})
     with tabs[4]:
         aw = lg.owner.get("awards", {})
         for yr in sorted(aw, reverse=True):
@@ -826,9 +918,13 @@ def page_finances() -> None:
     pay = lg.payroll(me)
     a, b, c = st.columns(3)
     a.metric("Payroll", money(pay))
-    b.metric("Budget", money(t.budget))
-    c.metric("Room", money(t.budget - pay))
-    st.progress(min(1.0, pay / t.budget), text=f"{pay / t.budget:.0%} of budget used")
+    b.metric("Budget", t.budget_label(), MODE_LABELS[t.budget_mode], delta_color="off")
+    if t.unlimited:
+        c.metric("Room", "∞")
+        st.success("💸 Unlimited money. Payroll never limits your moves or upsets ownership.")
+    else:
+        c.metric("Room", money(t.budget - pay))
+        st.progress(min(1.0, pay / t.budget), text=f"{pay / t.budget:.0%} of budget used")
     st.markdown(f"**Owner's goal for {lg.year}:** {lg.owner.get('goal', '-')} · confidence "
                 f"{lg.owner.get('confidence', 60)}/100. Finishing over budget or missing the goal "
                 f"lowers confidence; at 10 or below, you're fired.")
@@ -849,6 +945,8 @@ def page_finances() -> None:
     if hist:
         st.markdown("**Owner reviews**")
         st.dataframe(pd.DataFrame(hist), hide_index=True, width="stretch")
+    with st.expander("🛠️ Commissioner: set any team's budget (including unlimited)"):
+        budget_editor(lg)
 
 
 def page_news() -> None:

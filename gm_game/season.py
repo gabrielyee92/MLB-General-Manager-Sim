@@ -10,7 +10,7 @@ from mlb_gm_sim.managers import MANAGER_BY_TEAM
 from mlb_gm_sim.teams import TEAMS
 
 from . import ai, draft, freeagency
-from .models import Contract, League, Player, TeamState
+from .models import UNLIMITED_BUDGET, Contract, League, Player, TeamState
 from .roster import auto_roster, roster_problems, team_strength, validate_depth
 from .sim import end_of_day, play_game, set_environment
 
@@ -29,6 +29,25 @@ def team_budget(t) -> float:  # noqa: ANN001
     return round(70 + (res - 1) / 9 * 270, 1)
 
 
+def realistic_budget(lg: League, abbr: str) -> float:
+    """Budget from market size and ownership, never far below current payroll."""
+    from mlb_gm_sim.teams import TEAM_BY_ABBR
+    return round(max(team_budget(TEAM_BY_ABBR[abbr]), lg.payroll(abbr) * 1.03), 1)
+
+
+def set_budget(lg: League, abbr: str, mode: str, amount: float | None = None) -> None:
+    """mode: 'realistic', 'custom' (uses amount, $M) or 'unlimited'."""
+    t = lg.teams[abbr]
+    if mode == "unlimited":
+        t.budget_mode, t.budget = "unlimited", UNLIMITED_BUDGET
+    elif mode == "custom" and amount is not None:
+        t.budget_mode, t.budget = "custom", round(max(1.0, float(amount)), 1)
+    else:
+        t.budget_mode, t.budget = "realistic", realistic_budget(lg, abbr)
+    if abbr == lg.user_team:
+        lg.owner["budget"] = t.budget
+
+
 def load_players() -> dict[int, Player]:
     raw = json.loads(DATA.read_text(encoding="utf-8"))
     out = {}
@@ -39,7 +58,9 @@ def load_players() -> dict[int, Player]:
     return out
 
 
-def new_league(user_team: str, seed: int = 2027) -> League:
+def new_league(user_team: str, seed: int = 2027,
+               budgets: dict[str, tuple[str, float | None]] | None = None) -> League:
+    """budgets: optional {team: (mode, amount)}; teams not listed get realistic budgets."""
     players = load_players()
     lg = League(year=2027, phase="offseason", user_team=user_team, players=players, seed=seed)
     for t in TEAMS:
@@ -49,14 +70,16 @@ def new_league(user_team: str, seed: int = 2027) -> League:
             manager=MANAGER_BY_TEAM[t.abbr].name)
     for abbr in lg.teams:
         auto_roster(lg, abbr)
-        # make sure nobody starts the game hopelessly over budget
-        t = lg.teams[abbr]
-        t.budget = round(max(t.budget, lg.payroll(abbr) * 1.03), 1)
+        mode, amount = (budgets or {}).get(abbr, ("realistic", None))
+        set_budget(lg, abbr, mode, amount)
     lg.teams[user_team].gm = "You"
     lg.schedule = make_schedule(lg, random.Random(seed))
     set_owner_goals(lg)
     lg.fa_day = 1
     lg.log(f"You take over as GM of the {lg.teams[user_team].name}. Free agency is open.")
+    me = lg.teams[user_team]
+    if me.budget_mode != "realistic":
+        lg.log(f"Ownership has set your payroll budget: {me.budget_label()}.")
     return lg
 
 

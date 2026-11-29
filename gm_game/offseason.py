@@ -89,7 +89,7 @@ def owner_review(lg: League) -> str:
     met = made if target == "playoffs" else t.wins >= int(target or 81)
     over = lg.payroll(abbr) - t.budget
     delta = (15 if met else -18) + (20 if champ else 0) + (5 if made else 0)
-    if over > 0:
+    if over > 0 and not t.unlimited:
         delta -= min(20, over / 2)
     conf = max(0, min(100, lg.owner.get("confidence", 60) + delta))
     lg.owner["confidence"] = conf
@@ -215,7 +215,8 @@ def start_offseason(lg: League) -> list[str]:
                           "playoffs": any(t.abbr in s for s in seeds.values()),
                           "champion": lg.playoffs.get("champion") == t.abbr})
         # winning brings revenue; ownership adjusts the budget a little
-        t.budget = round(t.budget * (1.03 if t.wins >= 90 else 0.99 if t.wins < 70 else 1.01), 1)
+        if t.budget_mode == "realistic":      # custom and unlimited budgets stay as set
+            t.budget = round(t.budget * (1.03 if t.wins >= 90 else 0.99 if t.wins < 70 else 1.01), 1)
     for p in lg.players.values():
         develop(p, rng)
     roll_contracts(lg, rng)

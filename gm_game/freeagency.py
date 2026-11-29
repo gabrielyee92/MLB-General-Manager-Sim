@@ -57,7 +57,7 @@ def make_offer(lg: League, abbr: str, pid: int, aav: float, years: int) -> str:
     if aav < 0.78:
         return "Offers must be at least the league minimum ($0.78M)."
     t = lg.teams[abbr]
-    if lg.payroll(abbr) + aav > t.budget * 1.15:
+    if not t.unlimited and lg.payroll(abbr) + aav > t.budget * 1.15:
         return (f"That would put payroll at ${lg.payroll(abbr) + aav:.1f}M, more than 15% over "
                 f"your ${t.budget:.0f}M budget. Ownership won't approve it.")
     ask, _ = asking(lg, p)
@@ -118,6 +118,9 @@ def _ai_offers(lg: League, rng: random.Random) -> None:
             want = gm.r("fa_spending") / 10 * min(1.0, gain / 8)
             if gm.r("win_now") >= 7:
                 want *= 1.25
+            if lg.teams[abbr].unlimited:          # money is no object
+                want = min(1.0, want * 1.6 + 0.15)
+                bid *= 1.08
             if rng.random() > want:
                 continue
             years = max(1, yrs + (1 if gm.r("risk_tolerance") >= 8 else 0)
