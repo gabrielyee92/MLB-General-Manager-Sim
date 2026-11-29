@@ -1,5 +1,74 @@
 # MLB General Manager Simulation
 
+Two things in one Streamlit app:
+
+1. **GM Career** (the game): take over a real MLB club and run it: trades with AI
+   versions of the league's real GMs, free agency, contracts, the draft, the
+   26-man roster, lineups and the budget, then simulate seasons plate appearance
+   by plate appearance.
+2. **Scouting Reports** (the analysis): profiles of every real GM and field
+   manager, how well each would fit every team, and what-if simulations.
+
+## Play the GM game
+
+```powershell
+pip install -r requirements.txt
+streamlit run streamlit_app.py
+```
+
+Pick a club on **Front Office** and start a career. Each season runs:
+**offseason** (10-day free-agency window, trades, extensions) → **regular season**
+(sim by day/week/month; the draft pauses play at the All-Star break; trade
+deadline after day 120) → **postseason** (12-team bracket) → **offseason**
+(awards, owner review, aging/development, contracts expire, new free agents).
+
+| Page | What you do there |
+|------|-------------------|
+| Front Office | New career / load, sim controls, owner goals, results, news, save |
+| Roster | 26-man roster, Triple-A/Double-A, promote/demote, release, lineup & rotation editor, player cards |
+| Trade Center | Build trades; AI GMs answer in character; "What would it take?" builds a counter-offer |
+| Free Agency | Bid against AI clubs, extend your own players |
+| Draft | Pick when you're on the clock (or auto-draft) |
+| League | Standings, leaders, player search, power rankings, awards and history |
+| Finances | Payroll vs. budget, contracts, dead money, owner reviews |
+
+**Saving:** Streamlit doesn't keep files between visits, so download a save file
+(Front Office → Save) and load it next time. Saves are ~0.5 MB.
+
+### Where the players come from
+
+`data/players.json` holds ~3,300 real players: every 40-man roster, everyone
+still in each organization who played Triple-A or Double-A in 2026, and the
+unsigned free agents, pulled from MLB's public Stats API (statsapi.mlb.com,
+used here for a non-commercial educational project). To refresh it:
+
+```powershell
+python scripts/fetch_players.py
+```
+```powershell
+python scripts/build_players.py
+```
+
+Ratings come from each player's 2024-26 MLB/AAA/AA stats: rates per plate
+appearance (K, BB, HR, 3B, 2B, 1B), weighted toward recent seasons, translated
+from the minors, regressed by sample size and aged one year forward. OVR/POT use
+the 20-80 scouting scale.
+
+### What's estimated or simplified
+
+- **Salaries are estimates** except ~40 well-known contracts (MLB's API has no
+  contract data). Service time comes from MLB debut dates.
+- **Defense** has no public metric in the API; it's estimated from position and age.
+- **Draft classes are generated** (fictional names); real amateurs aren't in the API.
+- No injuries, no minor-league options, waivers, 40-man limits or Rule 5 draft;
+  arbitration is formula-based.
+- AI GMs use the real executives' style ratings from the Scouting Reports
+  (spending appetite, trade aggressiveness, patience, win-now urgency, scouting).
+
+---
+
+## Scouting Reports (analysis)
+
 Profiles all 30 MLB baseball-operations leaders, all 30 field managers and all
 30 clubs, scores how well every GM and manager would fit every team (with pros
 and cons), and simulates seasons where each GM and manager run the team in

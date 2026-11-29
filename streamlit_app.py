@@ -11,6 +11,7 @@ import pandas as pd
 import streamlit as st
 
 from mlb_gm_sim.fit import WEIGHTS, evaluate, optimal_assignment, rank_gms_for, rank_teams_for
+from gm_game import ui as gm_ui
 from mlb_gm_sim.gms import ALL_GMS, FORMER_GMS, GM_BY_TEAM, GMS
 from mlb_gm_sim.manager_fit import evaluate_manager, rank_managers_for, rank_teams_for_manager
 from mlb_gm_sim.managers import ALL_MANAGERS, FORMER_MANAGERS, MANAGER_BY_TEAM, MANAGERS
@@ -576,22 +577,41 @@ def page_compare() -> None:
     st.dataframe(df, hide_index=True, width="stretch", height=600)
 
 
-PAGES = {
-    "🏠 Overview": page_home,
-    "👔 GM Profiles": page_gm,
-    "🧢 Managers": page_managers,
-    "🏟️ Team Profiles": page_team,
-    "🔬 Fit Lab": page_fit,
-    "🗺️ Fit Matrix": page_matrix,
-    "🔀 Optimal Assignment": page_assign,
-    "📅 Season Simulator": page_simulate,
-    "📊 Current vs. Optimal": page_compare,
-}
+def _page(fn, title: str, icon: str, default: bool = False):  # noqa: ANN001
+    return st.Page(fn, title=title, icon=icon, url_path=fn.__name__, default=default)
+
+
+nav = st.navigation({
+    "GM Career": [
+        _page(gm_ui.page_front_office, "Front Office", "🏟️", default=True),
+        _page(gm_ui.page_roster, "Roster", "📋"),
+        _page(gm_ui.page_trades, "Trade Center", "🔁"),
+        _page(gm_ui.page_free_agency, "Free Agency", "✍️"),
+        _page(gm_ui.page_draft, "Draft", "🎓"),
+        _page(gm_ui.page_league, "League", "📊"),
+        _page(gm_ui.page_finances, "Finances", "💰"),
+        _page(gm_ui.page_news, "News", "📰"),
+    ],
+    "Scouting Reports": [
+        _page(page_home, "Overview", "🏠"),
+        _page(page_gm, "GM Profiles", "👔"),
+        _page(page_managers, "Managers", "🧢"),
+        _page(page_team, "Team Profiles", "🏟️"),
+        _page(page_fit, "Fit Lab", "🔬"),
+        _page(page_matrix, "Fit Matrix", "🗺️"),
+        _page(page_assign, "Optimal Assignment", "🔀"),
+        _page(page_simulate, "Season Simulator", "📅"),
+        _page(page_compare, "Current vs. Optimal", "📈"),
+    ],
+})
 
 with st.sidebar:
-    st.markdown("## ⚾ MLB GM Sim")
-    page = st.radio("Go to", list(PAGES), label_visibility="collapsed")
-    st.divider()
-    st.caption("Ratings are subjective estimates. GMs and managers verified November 2026.")
+    lg_now = gm_ui.get_lg()
+    if lg_now is not None:
+        t_now = lg_now.teams[lg_now.user_team]
+        st.markdown(f"**{t_now.name}** · {lg_now.year} {lg_now.phase}")
+        st.caption(f"{t_now.wins}-{t_now.losses} · payroll ${lg_now.payroll(lg_now.user_team):.0f}M")
+    st.caption("Rosters from MLB's public Stats API (Nov. 2026). Ratings, salaries and the "
+               "GM/manager analysis are estimates.")
 
-PAGES[page]()
+nav.run()
