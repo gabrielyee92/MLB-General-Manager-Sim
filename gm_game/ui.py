@@ -22,6 +22,12 @@ TEAM_NAMES = {t.abbr: t.name for t in TEAMS}
 # ---------------------------------------------------------------------------
 # Session helpers
 # ---------------------------------------------------------------------------
+BRAND_NOTE = (
+    "Yee GM Sim is created and owned by [Yee Studios](https://yee-platform.vercel.app/). "
+    "It is not affiliated with or endorsed by Major League Baseball, its clubs or the "
+    "MLB Players Association.")
+
+
 def get_lg() -> League | None:
     return st.session_state.get("lg")
 
@@ -389,7 +395,8 @@ def budget_editor(lg: League) -> None:
 
 
 def new_career() -> None:
-    st.title("⚾ MLB GM Career")
+    st.title("⚾ Yee GM Sim")
+    st.caption(BRAND_NOTE)
     st.markdown(
         "Take over a real MLB club as its general manager: build the roster, make trades with "
         "the league's real GMs, bid in free agency, run the draft and manage the budget, then "

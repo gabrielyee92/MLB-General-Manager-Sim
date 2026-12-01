@@ -1,1 +1,1 @@
-"""MLB General Manager Simulation."""
+"""Yee GM Sim."""

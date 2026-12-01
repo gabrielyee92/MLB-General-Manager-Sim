@@ -1,4 +1,4 @@
-"""Core data models for the MLB General Manager Simulation."""
+"""Core data models for Yee GM Sim."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field

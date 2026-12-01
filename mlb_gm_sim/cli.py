@@ -1,4 +1,4 @@
-"""Command-line interface for the MLB General Manager Simulation."""
+"""Command-line interface for Yee GM Sim."""
 from __future__ import annotations
 
 import argparse
@@ -443,7 +443,7 @@ def interactive() -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    p = argparse.ArgumentParser(prog="main.py", description="MLB General Manager Simulation")
+    p = argparse.ArgumentParser(prog="main.py", description="Yee GM Sim")
     sub = p.add_subparsers(dest="cmd")
 
     sub.add_parser("gms", help="list all GMs").set_defaults(fn=cmd_gms)

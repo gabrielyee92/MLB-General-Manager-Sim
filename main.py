@@ -1,4 +1,4 @@
-"""MLB General Manager Simulation - entry point.
+"""Yee GM Sim - entry point.
 
 Run with no arguments for the interactive menu, or see:
     python main.py --help

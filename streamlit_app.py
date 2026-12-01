@@ -1,4 +1,4 @@
-"""Streamlit web app for the MLB General Manager Simulation.
+"""Streamlit web app for Yee GM Sim.
 
 Run locally:  streamlit run streamlit_app.py
 """
@@ -20,7 +20,7 @@ from mlb_gm_sim.models import (GM, GM_ATTRS, MANAGER_ATTRS, PLAYSTYLE_ATTRS, Fit
 from mlb_gm_sim.simulate import League, monte_carlo
 from mlb_gm_sim.teams import TEAM_BY_ABBR, TEAMS
 
-st.set_page_config(page_title="MLB GM Simulation", page_icon="⚾", layout="wide")
+st.set_page_config(page_title="Yee GM Sim", page_icon="⚾", layout="wide")
 
 GM_BY_NAME = {g.name: g for g in ALL_GMS}
 _by_last = lambda n: n.split()[-1]  # noqa: E731
@@ -183,7 +183,7 @@ def manager_table(fits: list[ManagerFit], by_team: bool) -> None:
 
 
 def page_home() -> None:
-    st.title("⚾ MLB General Manager Simulation")
+    st.title("⚾ Yee GM Sim: Scouting Reports")
     st.markdown(
         "Every MLB baseball-operations leader, every dugout manager, every club, and "
         "how well each one would fit everywhere else. Explore GM, manager and team "
@@ -613,5 +613,6 @@ with st.sidebar:
         st.caption(f"{t_now.wins}-{t_now.losses} · payroll ${lg_now.payroll(lg_now.user_team):.0f}M")
     st.caption("Rosters from MLB's public Stats API (Nov. 2026). Ratings, salaries and the "
                "GM/manager analysis are estimates.")
+    st.caption(gm_ui.BRAND_NOTE)
 
 nav.run()

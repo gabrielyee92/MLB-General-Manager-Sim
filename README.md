@@ -1,4 +1,7 @@
-# MLB General Manager Simulation
+# Yee GM Sim
+
+A [Yee Studios](https://yee-platform.vercel.app/) product. Not affiliated with or
+endorsed by Major League Baseball, its clubs or the MLB Players Association.
 
 Two things in one Streamlit app:
 
