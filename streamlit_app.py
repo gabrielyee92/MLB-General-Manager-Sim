@@ -12,6 +12,7 @@ import streamlit as st
 
 from mlb_gm_sim.fit import WEIGHTS, evaluate, optimal_assignment, rank_gms_for, rank_teams_for
 from gm_game import ui as gm_ui
+from gm_game.branding import top_bar
 from mlb_gm_sim.gms import ALL_GMS, FORMER_GMS, GM_BY_TEAM, GMS
 from mlb_gm_sim.manager_fit import evaluate_manager, rank_managers_for, rank_teams_for_manager
 from mlb_gm_sim.managers import ALL_MANAGERS, FORMER_MANAGERS, MANAGER_BY_TEAM, MANAGERS
@@ -604,6 +605,8 @@ nav = st.navigation({
         _page(page_compare, "Current vs. Optimal", "📈"),
     ],
 })
+
+top_bar()
 
 with st.sidebar:
     lg_now = gm_ui.get_lg()
