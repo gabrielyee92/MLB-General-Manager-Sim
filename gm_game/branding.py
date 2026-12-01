@@ -34,9 +34,14 @@ _MENU_ICON = _svg(
 # sidebar and page content all start below the bar.
 _CSS = """
 <style>
-[data-testid="stAppViewContainer"] { top: 4rem; }
-[data-testid="stMain"] { height: calc(100dvh - 4rem); }
-[data-testid="stElementContainer"]:has(.yee-bar) { position: absolute; }
+[data-testid="stAppViewContainer"] { top: 4rem; overflow: clip; }
+[data-testid="stAppViewContainer"] > :has(> [data-testid="stMain"]),
+[data-testid="stMain"] { height: calc(100dvh - 4rem); min-height: 0; }
+[data-testid="stElementContainer"]:has(.yee-bar),
+[data-testid="stElementContainer"]:has(.yee-theme) { position: absolute; }
+/* Streamlit puts white text on accent-colored controls; on ice blue it must be dark. */
+[data-testid^="stBaseButton-primary"], [data-testid="stMultiSelect"] [data-tag],
+[data-testid="stMultiSelect"] span[data-baseweb="tag"] { color: light-dark(#ffffff, #09090b); }
 .yee-bar {
   position: fixed; top: 0; left: 0; right: 0; height: 4rem; z-index: 1000000;
   box-sizing: border-box; padding: 0 1.5rem;
@@ -77,6 +82,37 @@ _CSS = """
 </style>
 """.replace("LOGO_IMG", _LOGO).replace("MENU_IMG", _MENU_ICON)
 
+# Streamlit starts in the visitor's system mode and has no "default to dark" setting
+# when both themes exist. Its choice is stored per page address, and it stores "System"
+# by itself on first load, so a separate marker records which addresses we've set. The
+# first visit to each one saves "Dark" (or the choice made on the home page) under
+# Streamlit's storage key and reloads once; later choices are left alone. If Streamlit
+# renames that key, the app simply follows the system mode.
+# It runs at most once per page load, so it can't reload in the middle of a career.
+_DEFAULT_DARK = """
+<span class="yee-theme"></span>
+<script>
+(() => {
+  if (window.yeeThemeChecked) return;
+  window.yeeThemeChecked = true;
+  try {
+    const path = window.location.pathname;
+    const root = path.replace(/[^/]*$/, "");
+    const seen = (p) => localStorage.getItem(`yeeThemeSet-${p}`);
+    const key = (p) => `stActiveTheme-${p}-v2`;
+    if (seen(path)) return;
+    const mode = (seen(root) && localStorage.getItem(key(root))) || '"Dark"';
+    localStorage.setItem(`yeeThemeSet-${path}`, "1");
+    localStorage.setItem(key(path), mode);
+    const system = matchMedia("(prefers-color-scheme: dark)").matches ? '"Dark"' : '"Light"';
+    if (mode !== '"System"' && mode !== system && seen(path) && localStorage.getItem(key(path)) === mode) {
+      window.location.reload();
+    }
+  } catch (e) { /* storage blocked: follow the system mode */ }
+})();
+</script>
+"""
+
 
 def top_bar() -> None:
     """Draw the bar. Links open a new tab so an unsaved career isn't lost."""
@@ -92,3 +128,4 @@ def top_bar() -> None:
         '<details class="yee-menu"><summary aria-label="Yee Studios menu">'
         '<span class="yee-burger"></span></summary>'
         f"<div>{links}</div></details></div>")
+    st.html(_DEFAULT_DARK, unsafe_allow_javascript=True)

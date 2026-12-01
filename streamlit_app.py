@@ -77,7 +77,7 @@ def run_compare(seasons: int, runs: int, seed: int):
 # ---------------------------------------------------------------------------
 # UI helpers
 # ---------------------------------------------------------------------------
-def ratings_chart(values: dict[str, int], labels: dict[str, str], color: str = "#1f4e8c"):
+def ratings_chart(values: dict[str, int], labels: dict[str, str], color: str = "#3b82c4"):
     df = pd.DataFrame({"Attribute": [labels[k] for k in values], "Rating": list(values.values())})
     chart = (alt.Chart(df).mark_bar(color=color, cornerRadiusEnd=3)
              .encode(x=alt.X("Rating:Q", scale=alt.Scale(domain=[0, 10])),
@@ -311,10 +311,10 @@ def page_team() -> None:
                        "roster": t.roster, "farm": t.farm, "infra": t.analytics_infra},
                       {"payroll": "Payroll capacity", "owner": "Ownership spending",
                        "roster": "MLB roster talent", "farm": "Farm system",
-                       "infra": "Analytics infrastructure"}, color="#8c1f2e")
+                       "infra": "Analytics infrastructure"}, color="#c8505f")
     with c2:
         st.markdown("**Playstyle**")
-        ratings_chart(t.playstyle, PLAYSTYLE_ATTRS, color="#2e6b3a")
+        ratings_chart(t.playstyle, PLAYSTYLE_ATTRS, color="#3f9152")
 
     st.subheader(f"Which GMs fit the {t.name}")
     ranked = rank_gms_for(t, ALL_GMS)
@@ -368,7 +368,7 @@ def page_managers() -> None:
             st.markdown(f"- {h}")
     with right:
         st.markdown("**Ratings**")
-        ratings_chart(m.ratings, MANAGER_ATTRS, color="#6b3a8c")
+        ratings_chart(m.ratings, MANAGER_ATTRS, color="#9b6bc4")
 
     st.subheader(f"Where {m.name} fits (each team with its current GM)")
     ranked = rank_teams_for_manager(m, TEAMS, GM_BY_TEAM)
@@ -617,5 +617,6 @@ with st.sidebar:
     st.caption("Rosters from MLB's public Stats API (Nov. 2026). Ratings, salaries and the "
                "GM/manager analysis are estimates.")
     st.caption(gm_ui.BRAND_NOTE)
+    st.caption("Light or dark mode: open the ⋮ menu at the top right.")
 
 nav.run()

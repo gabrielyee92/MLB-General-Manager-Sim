@@ -1,0 +1,27 @@
+# Yee Studios themes. Visitors start in dark (see gm_game/branding.py) and can switch
+# with the app's menu (three dots, top right). Dark colors mirror the Yee Studios
+# website's src/app/globals.css.
+
+[theme.dark]
+primaryColor = "#a8dcf5"
+backgroundColor = "#09090b"
+secondaryBackgroundColor = "#1f1f24"
+textColor = "#f4f4f6"
+linkColor = "#a8dcf5"
+borderColor = "#2a2a31"
+dataframeHeaderBackgroundColor = "#131316"
+
+[theme.dark.sidebar]
+backgroundColor = "#131316"
+secondaryBackgroundColor = "#1f1f24"
+
+[theme.light]
+primaryColor = "#0b6f9e"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f0f3f6"
+textColor = "#131316"
+linkColor = "#0b6f9e"
+borderColor = "#d9dde3"
+
+[theme.light.sidebar]
+backgroundColor = "#f6f8fa"
